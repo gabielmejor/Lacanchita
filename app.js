@@ -1,9 +1,13 @@
+import { auth, db } from './firebase-config.js';
+import {
+  onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+  updateProfile, signOut
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import {
+  collection, query, where, onSnapshot, doc, writeBatch, serverTimestamp
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
 // ─────────────────── DATOS ───────────────────
-const USUARIOS = [
-  { email: 'juan@demo.com',  pass: '1234',  nombre: 'Juan García',       avatar: 'JG' },
-  { email: 'maria@demo.com', pass: '5678',  nombre: 'María López',       avatar: 'ML' },
-  { email: 'admin@demo.com', pass: 'admin', nombre: 'Admin SportZone',   avatar: 'SZ' },
-];
 
 const CANCHAS = [
   { id: 'f1', nombre: 'Fútbol 5 — Norte',  tipo: 'futbol',  emoji: '⚽', jugadores: '5 vs 5',   superficie: 'Césped Sintético', precio: 4500 },
@@ -13,7 +17,7 @@ const CANCHAS = [
   { id: 'p2', nombre: 'Pádel — Cancha B',  tipo: 'padel',   emoji: '🎾', jugadores: '2 vs 2',   superficie: 'Moqueta',          precio: 3500 },
   { id: 't1', nombre: 'Tenis — Tierra',    tipo: 'tenis',   emoji: '🎾', jugadores: '1 vs 1',   superficie: 'Tierra Batida',    precio: 3000 },
   { id: 'b1', nombre: 'Básquet',           tipo: 'basquet', emoji: '🏀', jugadores: '5 vs 5',   superficie: 'Madera Dura',      precio: 4000 },
-  { id: 'v1', nombre: 'Vóley',             tipo: 'basquet', emoji: '🏐', jugadores: '6 vs 6',   superficie: 'Parquet',          precio: 3200 },
+  { id: 'v1', nombre: 'Vóley',             tipo: 'voley',   emoji: '🏐', jugadores: '6 vs 6',   superficie: 'Parquet',          precio: 3200 },
 ];
 
 const HORAS = [
@@ -28,66 +32,134 @@ function getFechaStr(diasDesdeHoy) {
   return d.toISOString().split('T')[0];
 }
 
-function generarOcupados() {
-  const ocup = {};
-  CANCHAS.forEach(c => {
-    ocup[c.id] = {};
-    for (let d = 0; d < 14; d++) {
-      const fecha = getFechaStr(d);
-      ocup[c.id][fecha] = [];
-      const numOcup = Math.floor(Math.random() * 6) + 2;
-      const shuffled = [...HORAS].sort(() => Math.random() - 0.5);
-      for (let i = 0; i < numOcup; i++) {
-        ocup[c.id][fecha].push(shuffled[i]);
-      }
-    }
-  });
-  return ocup;
-}
-
 // ─────────────────── ESTADO ───────────────────
 let currentUser  = null;
 let selectedDate = getFechaStr(0);
 let selectedCourt = null;
 let cart = [];          // { courtId, courtNombre, hora, label, precio, fecha }
-let ocupados = generarOcupados();
+let ocupados = {};      // ocupados[courtId][fecha] = [hora, ...]  (reservas de otros usuarios)
 let misReservas = {};   // misReservas[courtId][fecha] = [hora, ...]
+let modoRegistro = false;
+let desuscribirReservas = null;
 
 // ─────────────────── LOGIN ───────────────────
-function fillDemo(email, pass) {
-  document.getElementById('login-email').value = email;
-  document.getElementById('login-pass').value  = pass;
+function toggleRegistro() {
+  modoRegistro = !modoRegistro;
+  document.getElementById('register-name-group').style.display = modoRegistro ? 'block' : 'none';
+  document.querySelector('.btn-login').textContent = modoRegistro ? 'CREAR CUENTA →' : 'INGRESAR →';
+  document.querySelector('.login-title').textContent = modoRegistro ? 'Crear Cuenta' : 'Iniciar Sesión';
+  document.getElementById('login-toggle').textContent = modoRegistro
+    ? '¿Ya tenés cuenta? Iniciá sesión'
+    : '¿No tenés cuenta? Registrate';
+  document.getElementById('login-error').classList.remove('visible');
 }
 
-function handleLogin() {
+function mostrarErrorLogin(msg) {
+  const errorEl = document.getElementById('login-error');
+  errorEl.textContent = msg;
+  errorEl.classList.add('visible');
+}
+
+async function handleLogin() {
   const email = document.getElementById('login-email').value.trim();
   const pass  = document.getElementById('login-pass').value;
-  const user  = USUARIOS.find(u => u.email === email && u.pass === pass);
-  const errorEl = document.getElementById('login-error');
+  const nombre = document.getElementById('register-name').value.trim();
 
-  if (!user) {
-    errorEl.classList.add('visible');
+  if (!email || !pass) { mostrarErrorLogin('Completá el email y la contraseña.'); return; }
+  if (modoRegistro && !nombre) { mostrarErrorLogin('Ingresá tu nombre.'); return; }
+
+  try {
+    if (modoRegistro) {
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      await updateProfile(cred.user, { displayName: nombre });
+      iniciarSesionUI(cred.user, true);
+    } else {
+      await signInWithEmailAndPassword(auth, email, pass);
+    }
+  } catch (err) {
+    const mensajes = {
+      'auth/email-already-in-use': 'Ese email ya está registrado.',
+      'auth/weak-password': 'La contraseña debe tener al menos 6 caracteres.',
+      'auth/invalid-email': 'El email no es válido.',
+    };
+    mostrarErrorLogin(mensajes[err.code] || 'Email o contraseña incorrectos. Intentá de nuevo.');
     document.getElementById('login-pass').value = '';
-    return;
   }
-
-  errorEl.classList.remove('visible');
-  currentUser = user;
-  document.getElementById('nav-username').textContent = user.nombre;
-  document.getElementById('nav-avatar').textContent   = user.avatar;
-  document.getElementById('login-overlay').classList.add('hidden');
-  showToast('✅', `¡Bienvenido/a, ${user.nombre.split(' ')[0]}!`, 'success');
-  renderStats();
 }
 
 function handleLogout() {
-  currentUser   = null;
-  cart          = [];
-  selectedCourt = null;
-  document.getElementById('login-overlay').classList.remove('hidden');
-  document.getElementById('login-email').value = '';
-  document.getElementById('login-pass').value  = '';
+  signOut(auth);
+}
+
+function nombreDe(user) {
+  return user.displayName || user.email.split('@')[0];
+}
+
+function iniciarSesionUI(user, esNuevo) {
+  const nombre = nombreDe(user);
+  currentUser = { uid: user.uid, email: user.email, nombre };
+  document.getElementById('nav-username').textContent = nombre;
+  document.getElementById('nav-avatar').textContent =
+    nombre.split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase();
+  document.getElementById('login-error').classList.remove('visible');
+  document.getElementById('login-overlay').classList.add('hidden');
+  if (esNuevo !== 'silencioso') showToast('✅', `¡Bienvenido/a, ${nombre.split(' ')[0]}!`, 'success');
+  suscribirReservas();
   renderBookingPanel();
+}
+
+// Mantiene la sesión al recargar y reacciona al login/logout
+onAuthStateChanged(auth, user => {
+  if (user) {
+    if (!currentUser || currentUser.uid !== user.uid) iniciarSesionUI(user, 'silencioso');
+  } else {
+    currentUser   = null;
+    cart          = [];
+    selectedCourt = null;
+    ocupados      = {};
+    misReservas   = {};
+    if (desuscribirReservas) { desuscribirReservas(); desuscribirReservas = null; }
+    document.getElementById('login-overlay').classList.remove('hidden');
+    document.getElementById('login-email').value = '';
+    document.getElementById('login-pass').value  = '';
+    renderCourts();
+    renderBookingPanel();
+    renderStats();
+  }
+});
+
+// ─────────────────── RESERVAS (Firestore) ───────────────────
+// Escucha en tiempo real las reservas de la fecha elegida
+function suscribirReservas() {
+  if (desuscribirReservas) desuscribirReservas();
+  if (!currentUser) return;
+  const fecha = selectedDate;
+  const q = query(collection(db, 'reservas'), where('fecha', '==', fecha));
+  desuscribirReservas = onSnapshot(q, snap => {
+    ocupados = {};
+    misReservas = {};
+    snap.forEach(d => {
+      const r = d.data();
+      const destino = r.uid === currentUser.uid ? misReservas : ocupados;
+      if (!destino[r.courtId]) destino[r.courtId] = {};
+      if (!destino[r.courtId][fecha]) destino[r.courtId][fecha] = [];
+      destino[r.courtId][fecha].push(r.hora);
+    });
+
+    // Si alguien tomó un turno que ya estaba en el carrito, se quita
+    const antes = cart.length;
+    cart = cart.filter(i => {
+      if (i.fecha !== fecha) return true;
+      return !(ocupados[i.courtId]?.[fecha] || []).includes(i.hora);
+    });
+    if (cart.length < antes) {
+      showToast('⚠️', 'Algún turno elegido ya fue reservado por otra persona', 'error');
+      renderBookingPanel();
+    }
+
+    if (selectedCourt) renderSchedule();
+    renderStats();
+  }, () => showToast('⚠️', 'No se pudieron cargar las reservas', 'error'));
 }
 
 // ─────────────────── DATES ───────────────────
@@ -113,6 +185,7 @@ function renderDates() {
       renderDates();
       if (selectedCourt) renderSchedule();
       renderStats();
+      suscribirReservas();
     };
     container.appendChild(chip);
   }
@@ -260,15 +333,26 @@ function removeItem(idx) {
 }
 
 // ─────────────────── CONFIRMAR ───────────────────
-function confirmBooking() {
+async function confirmBooking() {
   if (!currentUser || cart.length === 0) return;
 
-  // Guardar reservas del usuario
-  cart.forEach(item => {
-    if (!misReservas[item.courtId]) misReservas[item.courtId] = {};
-    if (!misReservas[item.courtId][item.fecha]) misReservas[item.courtId][item.fecha] = [];
-    misReservas[item.courtId][item.fecha].push(item.hora);
-  });
+  // Guardar las reservas en Firestore (si alguna ya existe, no se guarda ninguna)
+  try {
+    const batch = writeBatch(db);
+    cart.forEach(item => {
+      batch.set(doc(db, 'reservas', `${item.courtId}_${item.fecha}_${item.hora}`), {
+        courtId: item.courtId,
+        fecha:   item.fecha,
+        hora:    item.hora,
+        uid:     currentUser.uid,
+        creada:  serverTimestamp()
+      });
+    });
+    await batch.commit();
+  } catch (err) {
+    showToast('⚠️', 'No se pudo confirmar: algún turno ya fue reservado', 'error');
+    return;
+  }
 
   // Armar detalles del modal
   const total = cart.reduce((s, i) => s + i.precio, 0);
@@ -290,19 +374,17 @@ function confirmBooking() {
   });
   detailsHtml += `
     <div class="modal-detail-row">
-      <span class="modal-detail-label">Total pagado</span>
+      <span class="modal-detail-label">Total a pagar</span>
       <span class="modal-detail-value">$${total.toLocaleString('es-AR')}</span>
     </div>`;
 
   document.getElementById('modal-text').textContent =
-    `¡Listo, ${currentUser.nombre.split(' ')[0]}! Tu reserva fue procesada. Te esperamos en SportZone.`;
+    `¡Listo, ${currentUser.nombre.split(' ')[0]}! Tu reserva fue procesada. Te esperamos en Lacanchita.`;
   document.getElementById('modal-details').innerHTML = detailsHtml;
   document.getElementById('confirm-modal').classList.add('visible');
 
   cart = [];
-  renderSchedule();
   renderBookingPanel();
-  renderStats();
 }
 
 function closeModal() {
@@ -330,6 +412,9 @@ function showToast(icon, msg, type) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
 }
+
+// Las funciones usadas desde onclick="..." en el HTML
+Object.assign(window, { handleLogin, handleLogout, toggleRegistro, toggleSlot, removeItem, confirmBooking, closeModal });
 
 // ─────────────────── EVENTOS ───────────────────
 document.getElementById('login-pass').addEventListener('keydown', e => {

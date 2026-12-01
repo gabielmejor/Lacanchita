@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TurnosYa! — Reservas Deportivas</title>
+  <title>Lacanchita — Reservas Deportivas</title>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -15,11 +15,15 @@
   <div class="login-card">
     <div class="login-logo">
       <div class="login-logo-icon">⚽</div>
-      <div class="login-logo-text">TURNOS<span>YA!!</span></div>
+      <div class="login-logo-text">LA<span>CANCHITA</span></div>
     </div>
     <div class="login-title">Iniciar Sesión</div>
     <div class="login-subtitle">Accedé para reservar tu cancha favorita</div>
 
+    <div class="form-group" id="register-name-group" style="display:none;">
+      <label class="form-label" for="register-name">Nombre</label>
+      <input class="form-input" type="text" id="register-name" placeholder="Tu nombre" autocomplete="name">
+    </div>
     <div class="form-group">
       <label class="form-label" for="login-email">Email</label>
       <input class="form-input" type="email" id="login-email" placeholder="tu@email.com" autocomplete="email">
@@ -32,12 +36,7 @@
     <div id="login-error" class="login-error">Email o contraseña incorrectos. Intentá de nuevo.</div>
 
     <div class="login-demo">
-      <strong>Usuarios de prueba — hacé clic para completar:</strong>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-        <span class="demo-user" onclick="fillDemo('juan@demo.com','1234')">juan@demo.com</span>
-        <span class="demo-user" onclick="fillDemo('maria@demo.com','5678')">maria@demo.com</span>
-        <span class="demo-user" onclick="fillDemo('admin@demo.com','admin')">admin@demo.com</span>
-      </div>
+      <span class="demo-user" id="login-toggle" onclick="toggleRegistro()">¿No tenés cuenta? Registrate</span>
     </div>
   </div>
 </div>
@@ -46,7 +45,7 @@
 <nav>
   <a href="#" class="nav-logo">
     <div class="nav-logo-icon">⚽</div>
-    <div class="nav-logo-text">SPORT<span>ZONE</span></div>
+    <div class="nav-logo-text">LA<span>CANCHITA</span></div>
   </a>
   <div class="nav-right">
     <div class="nav-user">
@@ -165,6 +164,6 @@
   <span id="toast-msg">Mensaje</span>
 </div>
 
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

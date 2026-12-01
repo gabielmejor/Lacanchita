@@ -489,6 +489,7 @@ nav {
 .court-card.padel::before  { background: linear-gradient(135deg, rgba(41,121,255,0.06) 0%, transparent 60%); }
 .court-card.tenis::before  { background: linear-gradient(135deg, rgba(255,214,0,0.06) 0%, transparent 60%); }
 .court-card.basquet::before { background: linear-gradient(135deg, rgba(255,109,0,0.06) 0%, transparent 60%); }
+.court-card.voley::before   { background: linear-gradient(135deg, rgba(255,61,87,0.06) 0%, transparent 60%); }
 .court-card:hover::before, .court-card.selected::before { opacity: 1; }
 
 .court-card:hover { transform: translateY(-3px); }
@@ -513,6 +514,7 @@ nav {
 .badge-padel   { background: rgba(41,121,255,0.12); color: var(--azul); }
 .badge-tenis   { background: rgba(255,214,0,0.12);  color: var(--amarillo); }
 .badge-basquet { background: rgba(255,109,0,0.12);  color: var(--naranja); }
+.badge-voley   { background: rgba(255,61,87,0.12);  color: var(--rojo); }
 
 .court-name {
   font-family: 'Bebas Neue', cursive;
